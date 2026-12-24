@@ -24,7 +24,41 @@ jobs:
           unzip "$ZIP" -d app-src
           PROJECT_DIR=$(dirname "$(find app-src -name settings.gradle.kts -print -quit)")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - name: Fix Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
 
+          p = Path(os.environ["PROJECT_DIR"]) / "app" / "build.gradle.kts"
+          s = p.read_text()
+
+          if re.search(r'\bcompileOptions\s*\{', s):
+              s = re.sub(
+                  r'JavaVersion\.VERSION_1_8',
+                  'JavaVersion.VERSION_17', s
+              )
+          else:
+              m = re.search(r'(?m)^(\s*)android\s*\{', s)
+              if not m:
+                  raise SystemExit("Could not find android block")
+              i = m.group(1) + "    "
+              block = (
+                  "\n" + i + "compileOptions {\n"
+                  + i + "    sourceCompatibility = JavaVersion.VERSION_17\n"
+                  + i + "    targetCompatibility = JavaVersion.VERSION_17\n"
+                  + i + "}\n"
+              )
+              s = s[:m.end()] + block + s[m.end():]
+
+          s = re.sub(
+              r'jvmTarget\s*=\s*["\']1\.8["\']',
+              'jvmTarget = "17"', s
+          )
+
+          p.write_text(s)
+          print("Java and Kotlin target settings updated.")
+          PY
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
